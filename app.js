@@ -5,6 +5,7 @@ import {
   db, 
   doc, 
   getDoc, 
+  setDoc,
   collection, 
   updateDoc, 
   increment, 
@@ -56,6 +57,45 @@ if (authDialogCancel) {
 const viewedSessionKey = 'viewed_post_ids';
 const viewedPosts = new Set(JSON.parse(sessionStorage.getItem(viewedSessionKey) || '[]'));
 const verifiedAuthorsCache = new Map();
+let currentUserFollowing = new Set();
+let unsubscribeUserDoc = null;
+
+async function toggleFollow(targetUid) {
+  if (!currentUser) {
+    authDialogBackdrop.classList.add('active');
+    return;
+  }
+  if (!targetUid || targetUid === currentUser.uid) return;
+
+  const isFollowing = currentUserFollowing.has(targetUid);
+  const currentUserRef = doc(db, 'users', currentUser.uid);
+  const targetUserRef = doc(db, 'users', targetUid);
+
+  try {
+    if (isFollowing) {
+      await Promise.all([
+        setDoc(currentUserRef, { following: arrayRemove(targetUid) }, { merge: true }),
+        setDoc(targetUserRef, { followers: arrayRemove(currentUser.uid) }, { merge: true })
+      ]);
+    } else {
+      await Promise.all([
+        setDoc(currentUserRef, { following: arrayUnion(targetUid) }, { merge: true }),
+        setDoc(targetUserRef, { followers: arrayUnion(currentUser.uid) }, { merge: true })
+      ]);
+    }
+  } catch (err) {
+    console.error("Follow toggle error:", err);
+  }
+}
+
+function updateFollowButtonsUI() {
+  document.querySelectorAll('.follow-btn[data-author-id]').forEach((btn) => {
+    const authorId = btn.dataset.authorId;
+    const isFollowing = currentUserFollowing.has(authorId);
+    btn.textContent = isFollowing ? 'Following' : 'Follow';
+    btn.classList.toggle('following', isFollowing);
+  });
+}
 
 // Check if author is verified in Firestore ('verifity' or 'isVerified') ✨
 async function checkAuthorVerification(authorId, post) {
