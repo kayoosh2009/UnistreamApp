@@ -364,15 +364,17 @@
               </div>
               <div class="post-header-actions">
                 <span class="post-id">#${post.postNumber || '1'}</span>
-                <div class="post-menu-wrapper">
-                  <button class="post-menu-btn" data-id="${postId}">
-                    <img src="icons/post-menu.png" alt="Options">
-                  </button>
-                  <div class="post-dropdown-menu" id="menu-${postId}">
-                    <button class="dropdown-item edit-btn" disabled>Edit</button>
-                    <button class="dropdown-item delete delete-btn" data-id="${postId}">Delete</button>
+                ${isOwnProfile ? `
+                  <div class="post-menu-wrapper">
+                    <button class="post-menu-btn" data-id="${postId}">
+                      <img src="icons/post-menu.png" alt="Options">
+                    </button>
+                    <div class="post-dropdown-menu" id="menu-${postId}">
+                      <button class="dropdown-item edit-btn" disabled>Edit</button>
+                      <button class="dropdown-item delete delete-btn" data-id="${postId}">Delete</button>
+                    </div>
                   </div>
-                </div>
+                ` : ''}
               </div>
             </div>
             ${post.text ? `<p class="post-text">${post.text}</p>` : ''}
@@ -395,23 +397,27 @@
 
           const menuBtn = postElement.querySelector('.post-menu-btn');
           const dropdownMenu = postElement.querySelector(`#menu-${postId}`);
-          menuBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            document.querySelectorAll('.post-dropdown-menu.active').forEach(m => {
-              if (m !== dropdownMenu) m.classList.remove('active');
+          if (menuBtn && dropdownMenu) {
+            menuBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              document.querySelectorAll('.post-dropdown-menu.active').forEach(m => {
+                if (m !== dropdownMenu) m.classList.remove('active');
+              });
+              dropdownMenu.classList.toggle('active');
             });
-            dropdownMenu.classList.toggle('active');
-          });
 
-          const deleteBtn = postElement.querySelector('.delete-btn');
-          deleteBtn.addEventListener('click', async () => {
-            dropdownMenu.classList.remove('active');
-            try {
-              await deleteDoc(doc(db, 'posts', postId));
-            } catch (err) {
-              console.error("Failed to delete post:", err);
+            const deleteBtn = postElement.querySelector('.delete-btn');
+            if (deleteBtn) {
+              deleteBtn.addEventListener('click', async () => {
+                dropdownMenu.classList.remove('active');
+                try {
+                  await deleteDoc(doc(db, 'posts', postId));
+                } catch (err) {
+                  console.error("Failed to delete post:", err);
+                }
+              });
             }
-          });
+          }
 
           userPostsFeed.appendChild(postElement);
         });
