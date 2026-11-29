@@ -171,11 +171,14 @@ onSnapshot(postsQuery, (snapshot) => {
     const commentsCount = post.commentsCount || 0;
     const viewsCount = post.views || 0;
 
+    const isOwnPost = currentUser && post.authorId === currentUser.uid;
+    const isFollowingAuthor = post.authorId && currentUserFollowing.has(post.authorId);
+
     const postElement = document.createElement('div');
     postElement.className = 'post';
     postElement.innerHTML = `
       <div class="post-header">
-        <div class="post-author-box">
+        <div class="post-author-box ${post.authorId ? 'clickable' : ''}">
           <img src="${post.authorAvatar || 'icons/stock.png'}" class="post-author-avatar" referrerpolicy="no-referrer" onerror="this.src='icons/stock.png'">
           <div class="post-author-details">
             <div class="post-author-name-row">
@@ -185,7 +188,14 @@ onSnapshot(postsQuery, (snapshot) => {
             <span class="post-time">${formatTimeAgo(post.createdAt)}</span>
           </div>
         </div>
-        <span class="post-id">#${post.postNumber || '1'}</span>
+        <div class="post-header-actions">
+          ${post.authorId && !isOwnPost ? `
+            <button class="follow-btn ${isFollowingAuthor ? 'following' : ''}" data-author-id="${post.authorId}">
+              ${isFollowingAuthor ? 'Following' : 'Follow'}
+            </button>
+          ` : ''}
+          <span class="post-id">#${post.postNumber || '1'}</span>
+        </div>
       </div>
       ${post.text ? `<p class="post-text">${post.text}</p>` : ''}
       ${post.imageUrl ? `<img src="${post.imageUrl}" class="post-attachment-img" alt="Post photo">` : ''}
@@ -207,6 +217,21 @@ onSnapshot(postsQuery, (snapshot) => {
         </div>
       </div>
     `;
+
+    const authorBox = postElement.querySelector('.post-author-box');
+    if (authorBox && post.authorId) {
+      authorBox.addEventListener('click', () => {
+        window.location.href = `profile.html?uid=${post.authorId}`;
+      });
+    }
+
+    const followBtn = postElement.querySelector('.follow-btn');
+    if (followBtn && post.authorId) {
+      followBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleFollow(post.authorId);
+      });
+    }
 
     // Like toggle
     const likeBtn = postElement.querySelector('.like-btn');
@@ -260,6 +285,22 @@ onAuthStateChanged(auth, (user) => {
   currentUser = user;
   updateHeaderAvatar(user);
   loadPublicSurveys();
+
+  if (unsubscribeUserDoc) {
+    unsubscribeUserDoc();
+    unsubscribeUserDoc = null;
+  }
+
+  if (user) {
+    unsubscribeUserDoc = onSnapshot(doc(db, 'users', user.uid), (docSnap) => {
+      const data = docSnap.exists() ? docSnap.data() : {};
+      currentUserFollowing = new Set(data.following || []);
+      updateFollowButtonsUI();
+    });
+  } else {
+    currentUserFollowing = new Set();
+    updateFollowButtonsUI();
+  }
 });
 
 // Real-time public polls feed
