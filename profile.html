@@ -109,22 +109,30 @@
   </nav>
 
   <script type="module">
-    import { auth, onAuthStateChanged, db, doc, getDoc, deleteDoc, collection, query, where, orderBy, onSnapshot } from './firebase.js';
+    import { auth, onAuthStateChanged, db, doc, setDoc, deleteDoc, arrayUnion, arrayRemove, collection, query, where, onSnapshot } from './firebase.js';
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const targetUid = urlParams.get('uid');
 
     const profileBanner = document.getElementById('profileBanner');
     const profileAvatar = document.getElementById('profileAvatar');
     const profileDisplayName = document.getElementById('profileDisplayName');
     const profileUsername = document.getElementById('profileUsername');
+    const profileFollowBtn = document.getElementById('profileFollowBtn');
+    const statFollowersCount = document.getElementById('statFollowersCount');
     const statPostsCount = document.getElementById('statPostsCount');
+    const statFollowingCount = document.getElementById('statFollowingCount');
     const userPostsFeed = document.getElementById('userPostsFeed');
+    const settingsBtn = document.querySelector('.header-settings-btn');
 
-    // Instant local cache restore ⚡
-    const cachedProfile = JSON.parse(localStorage.getItem('user_cached_profile') || 'null');
-    if (cachedProfile) {
-      if (cachedProfile.avatarUrl) profileAvatar.src = cachedProfile.avatarUrl;
-      if (cachedProfile.bannerUrl) profileBanner.src = cachedProfile.bannerUrl;
-      if (cachedProfile.displayName) profileDisplayName.textContent = cachedProfile.displayName;
-      if (cachedProfile.username) profileUsername.textContent = '@' + cachedProfile.username;
+    if (!targetUid) {
+      const cachedProfile = JSON.parse(localStorage.getItem('user_cached_profile') || 'null');
+      if (cachedProfile) {
+        if (cachedProfile.avatarUrl) profileAvatar.src = cachedProfile.avatarUrl;
+        if (cachedProfile.bannerUrl) profileBanner.src = cachedProfile.bannerUrl;
+        if (cachedProfile.displayName) profileDisplayName.textContent = cachedProfile.displayName;
+        if (cachedProfile.username) profileUsername.textContent = '@' + cachedProfile.username;
+      }
     }
 
     const tabPosts = document.getElementById('tabPosts');
@@ -175,25 +183,68 @@
       }
     });
 
-    onAuthStateChanged(auth, async (user) => {
-      if (!user) {
+    onAuthStateChanged(auth, (user) => {
+      if (!user && !targetUid) {
         window.location.href = 'login.html';
         return;
       }
 
-      if (user.photoURL) {
-        profileAvatar.src = user.photoURL;
+      const viewedUid = targetUid || user.uid;
+      const isOwnProfile = Boolean(user && viewedUid === user.uid);
+
+      if (!isOwnProfile && settingsBtn) {
+        settingsBtn.classList.add('hidden');
       }
 
-      profileDisplayName.textContent = user.displayName || 'Anonymous User';
-      profileUsername.textContent = '@' + (user.email ? user.email.split('@')[0] : 'user');
+      if (isOwnProfile && user) {
+        if (user.photoURL) profileAvatar.src = user.photoURL;
+        profileDisplayName.textContent = user.displayName || 'Anonymous User';
+        profileUsername.textContent = '@' + (user.email ? user.email.split('@')[0] : 'user');
+      }
 
-      // Fetch personalized user document & sync cache
-      try {
-        const userDocRef = doc(db, 'users', user.uid);
-        const userDocSnap = await getDoc(userDocRef);
+      let isCurrentlyFollowing = false;
+
+      if (!isOwnProfile) {
+        profileFollowBtn.classList.remove('hidden');
+        profileFollowBtn.addEventListener('click', async () => {
+          if (!user) {
+            window.location.href = 'login.html';
+            return;
+          }
+          const currentUserRef = doc(db, 'users', user.uid);
+          const targetUserRef = doc(db, 'users', viewedUid);
+          try {
+            if (isCurrentlyFollowing) {
+              await Promise.all([
+                setDoc(currentUserRef, { following: arrayRemove(viewedUid) }, { merge: true }),
+                setDoc(targetUserRef, { followers: arrayRemove(user.uid) }, { merge: true })
+              ]);
+            } else {
+              await Promise.all([
+                setDoc(currentUserRef, { following: arrayUnion(viewedUid) }, { merge: true }),
+                setDoc(targetUserRef, { followers: arrayUnion(user.uid) }, { merge: true })
+              ]);
+            }
+          } catch (err) {
+            console.error("Follow toggle error:", err);
+          }
+        });
+      }
+
+      onSnapshot(doc(db, 'users', viewedUid), (userDocSnap) => {
         if (userDocSnap.exists()) {
           const data = userDocSnap.data();
+          const followersList = data.followers || [];
+          const followingList = data.following || [];
+
+          statFollowersCount.textContent = followersList.length;
+          statFollowingCount.textContent = followingList.length;
+
+          if (!isOwnProfile) {
+            isCurrentlyFollowing = Boolean(user && followersList.includes(user.uid));
+            profileFollowBtn.textContent = isCurrentlyFollowing ? 'Following' : 'Follow';
+            profileFollowBtn.classList.toggle('following', isCurrentlyFollowing);
+          }
           if (data.displayName) profileDisplayName.textContent = data.displayName;
           if (data.username) profileUsername.textContent = '@' + data.username;
           if (data.avatarUrl) profileAvatar.src = data.avatarUrl;
@@ -258,23 +309,24 @@
             profileWorkBadge.classList.add('hidden');
           }
 
-          localStorage.setItem('user_cached_profile', JSON.stringify({
-            displayName: data.displayName || user.displayName || '',
-            username: data.username || (user.email ? user.email.split('@')[0] : 'user'),
-            avatarUrl: data.avatarUrl || user.photoURL || 'icons/stock.png',
-            bannerUrl: data.bannerUrl || 'icons/stock.png',
-            center: data.center || '',
-            isVerified: Boolean(data.isVerified)
-          }));
+          if (isOwnProfile && user) {
+            localStorage.setItem('user_cached_profile', JSON.stringify({
+              displayName: data.displayName || user.displayName || '',
+              username: data.username || (user.email ? user.email.split('@')[0] : 'user'),
+              avatarUrl: data.avatarUrl || user.photoURL || 'icons/stock.png',
+              bannerUrl: data.bannerUrl || 'icons/stock.png',
+              center: data.center || '',
+              isVerified: Boolean(data.isVerified)
+            }));
+          }
         }
-      } catch (err) {
+      }, (err) => {
         console.error("Profile load error:", err);
-      }
+      });
 
-      // Load user's own posts
       const userPostsQuery = query(
         collection(db, 'posts'),
-        where('authorId', '==', user.uid)
+        where('authorId', '==', viewedUid)
       );
 
       onSnapshot(userPostsQuery, (snapshot) => {
