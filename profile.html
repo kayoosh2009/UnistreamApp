@@ -231,9 +231,14 @@
         });
       }
 
+      let currentProfileAvatar = 'icons/stock.png';
+      let currentProfileName = 'User Name';
+
       onSnapshot(doc(db, 'users', viewedUid), (userDocSnap) => {
         if (userDocSnap.exists()) {
           const data = userDocSnap.data();
+          if (data.avatarUrl) currentProfileAvatar = data.avatarUrl;
+          if (data.displayName) currentProfileName = data.displayName;
           const followersList = data.followers || [];
           const followingList = data.following || [];
 
@@ -344,21 +349,33 @@
           return bTime - aTime;
         });
 
+        if (!isOwnProfile && sortedDocs.length > 0) {
+          const firstPost = sortedDocs[0].data();
+          if (profileDisplayName.textContent === 'User Name' && firstPost.authorName) {
+            profileDisplayName.textContent = firstPost.authorName;
+          }
+          if (profileAvatar.src.endsWith('icons/stock.png') && firstPost.authorAvatar) {
+            profileAvatar.src = firstPost.authorAvatar;
+          }
+        }
+
         sortedDocs.forEach((postDoc) => {
           const post = postDoc.data();
           const postId = postDoc.id;
           const likesCount = (post.likes || []).length;
           const commentsCount = post.commentsCount || 0;
           const viewsCount = post.views || 0;
+          const avatarToShow = currentProfileAvatar !== 'icons/stock.png' ? currentProfileAvatar : (post.authorAvatar || 'icons/stock.png');
+          const nameToShow = currentProfileName !== 'User Name' ? currentProfileName : (post.authorName || 'User');
 
           const postElement = document.createElement('div');
           postElement.className = 'post';
           postElement.innerHTML = `
             <div class="post-header">
               <div class="post-author-box">
-                <img src="${post.authorAvatar || 'icons/stock.png'}" class="post-author-avatar" referrerpolicy="no-referrer" onerror="this.src='icons/stock.png'">
+                <img src="${avatarToShow}" class="post-author-avatar" referrerpolicy="no-referrer" onerror="this.src='icons/stock.png'">
                 <div class="post-author-details">
-                  <span class="post-author-name">${post.authorName || 'User'}</span>
+                  <span class="post-author-name">${nameToShow}</span>
                   <span class="post-time">${formatTimeAgo(post.createdAt)}</span>
                 </div>
               </div>
