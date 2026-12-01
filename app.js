@@ -261,11 +261,18 @@ onSnapshot(postsQuery, (snapshot) => {
       }
     });
 
-    // Reveal verifity icon if author has verifity: true in Firebase ✨
     const verifityBadge = postElement.querySelector('.verifity-badge-img');
-    checkAuthorVerification(post.authorId, post).then((isVerified) => {
-      if (isVerified && verifityBadge) {
+    const avatarImg = postElement.querySelector('.post-author-avatar');
+    const authorNameEl = postElement.querySelector('.post-author-name');
+    getAuthorMeta(post.authorId, post).then((meta) => {
+      if (meta.isVerified && verifityBadge) {
         verifityBadge.classList.remove('hidden');
+      }
+      if (meta.avatarUrl && avatarImg) {
+        avatarImg.src = meta.avatarUrl;
+      }
+      if (meta.displayName && authorNameEl) {
+        authorNameEl.textContent = meta.displayName;
       }
     });
 
@@ -296,6 +303,9 @@ onAuthStateChanged(auth, (user) => {
       const data = docSnap.exists() ? docSnap.data() : {};
       currentUserFollowing = new Set(data.following || []);
       updateFollowButtonsUI();
+      if (data.avatarUrl) {
+        userAvatar.src = data.avatarUrl;
+      }
     });
   } else {
     currentUserFollowing = new Set();
