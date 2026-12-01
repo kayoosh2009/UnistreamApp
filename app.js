@@ -56,7 +56,7 @@ if (authDialogCancel) {
 
 const viewedSessionKey = 'viewed_post_ids';
 const viewedPosts = new Set(JSON.parse(sessionStorage.getItem(viewedSessionKey) || '[]'));
-const verifiedAuthorsCache = new Map();
+const authorsMetaCache = new Map();
 let currentUserFollowing = new Set();
 let unsubscribeUserDoc = null;
 
@@ -97,25 +97,32 @@ function updateFollowButtonsUI() {
   });
 }
 
-// Check if author is verified in Firestore ('verifity' or 'isVerified') ✨
-async function checkAuthorVerification(authorId, post) {
-  if (post.authorVerified || post.verifity || post.isVerified) return true;
-  if (!authorId) return false;
-  if (verifiedAuthorsCache.has(authorId)) return verifiedAuthorsCache.get(authorId);
+async function getAuthorMeta(authorId, post) {
+  const fallback = {
+    isVerified: Boolean(post.authorVerified || post.verifity || post.isVerified),
+    avatarUrl: post.authorAvatar || 'icons/stock.png',
+    displayName: post.authorName || 'User'
+  };
+  if (!authorId) return fallback;
+  if (authorsMetaCache.has(authorId)) return authorsMetaCache.get(authorId);
 
   try {
     const userDoc = await getDoc(doc(db, 'users', authorId));
     if (userDoc.exists()) {
       const data = userDoc.data();
-      const isVerified = Boolean(data.verifity || data.isVerified);
-      verifiedAuthorsCache.set(authorId, isVerified);
-      return isVerified;
+      const meta = {
+        isVerified: Boolean(data.verifity || data.isVerified || fallback.isVerified),
+        avatarUrl: data.avatarUrl || fallback.avatarUrl,
+        displayName: data.displayName || fallback.displayName
+      };
+      authorsMetaCache.set(authorId, meta);
+      return meta;
     }
   } catch (err) {
-    console.error("Verification check error:", err);
+    console.error("Author meta error:", err);
   }
-  verifiedAuthorsCache.set(authorId, false);
-  return false;
+  authorsMetaCache.set(authorId, fallback);
+  return fallback;
 }
 
 function formatTimeAgo(timestamp) {
