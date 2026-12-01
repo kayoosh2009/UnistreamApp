@@ -103,13 +103,28 @@
     <button class="nav-btn btn-add" id="btnAddPost" onclick="window.location.href='add-post.html'">
       <img src="icons/add.png" alt="Add post">
     </button>
-    <button class="nav-btn" onclick="window.location.href='index.html'">
-      <img src="icons/logo.png" alt="Feed">
+    <button class="nav-btn" id="btnMenu">
+      <img src="icons/menu.png" alt="Menu">
     </button>
   </nav>
 
+  <div class="backdrop" id="backdrop"></div>
+  <div class="bottom-sheet" id="bottomSheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-content">
+      <h3>Menu</h3>
+      <ul>
+        <li onclick="window.location.href='index.html'">Home Feed</li>
+        <li onclick="window.location.href='analysis/dashboard.html'">Surveys & Analytics</li>
+        <li onclick="window.location.href='settings.html'">Settings</li>
+        <li>About</li>
+        <li id="logoutBtn" style="color: #ff3b30;">Log out</li>
+      </ul>
+    </div>
+  </div>
+
   <script type="module">
-    import { auth, onAuthStateChanged, db, doc, setDoc, deleteDoc, arrayUnion, arrayRemove, collection, query, where, onSnapshot } from './firebase.js';
+    import { auth, signOut, onAuthStateChanged, db, doc, setDoc, deleteDoc, arrayUnion, arrayRemove, collection, query, where, onSnapshot } from './firebase.js';
 
     const urlParams = new URLSearchParams(window.location.search);
     const targetUid = urlParams.get('uid');
@@ -134,6 +149,30 @@
         if (cachedProfile.username) profileUsername.textContent = '@' + cachedProfile.username;
       }
     }
+
+    const btnMenu = document.getElementById('btnMenu');
+    const bottomSheet = document.getElementById('bottomSheet');
+    const backdrop = document.getElementById('backdrop');
+    const logoutBtn = document.getElementById('logoutBtn');
+
+    function closeMenu() {
+      bottomSheet.classList.remove('active');
+      backdrop.classList.remove('active');
+    }
+
+    btnMenu.addEventListener('click', () => {
+      bottomSheet.classList.add('active');
+      backdrop.classList.add('active');
+    });
+
+    backdrop.addEventListener('click', closeMenu);
+
+    logoutBtn.addEventListener('click', async () => {
+      localStorage.removeItem('user_cached_profile');
+      await signOut(auth);
+      closeMenu();
+      window.location.href = 'login.html';
+    });
 
     const tabPosts = document.getElementById('tabPosts');
     const tabChats = document.getElementById('tabChats');
