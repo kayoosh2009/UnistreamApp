@@ -1300,15 +1300,31 @@ body {
   font-weight: 500;
 }
 
+.profile-username-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 2px;
+}
+
+.profile-xp-badge {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #030040;
+  background-color: #f0f1fa;
+  padding: 3px 10px;
+  border-radius: 12px;
+  cursor: help;
+}
+
 .profile-stats-card {
-  margin: 0 16px 24px;
-  background-color: #f8f9fa;
-  border: 1px solid #ebebeb;
-  border-radius: 16px;
+  margin: 0 16px 20px;
+  background-color: transparent;
+  border: none;
   display: flex;
   align-items: center;
   justify-content: space-around;
-  padding: 16px 8px;
+  padding: 12px 0;
 }
 
 .stat-item {
