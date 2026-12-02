@@ -44,7 +44,10 @@
         <img id="profileVerifiedBadge" src="icons/verifity.png" class="verifity-badge-img hidden" alt="Verified">
         <button id="profileFollowBtn" class="follow-btn profile-follow-btn hidden">Follow</button>
       </div>
-      <span id="profileUsername" class="profile-username">@username</span>
+      <div class="profile-username-row">
+        <span id="profileUsername" class="profile-username">@username</span>
+        <span id="profileXpBadge" class="profile-xp-badge" title="Stay active on the site to earn XP!">0 XP</span>
+      </div>
 
       <div class="profile-tags-row" id="profileTagsRow">
         <span id="profileYearTag" class="profile-meta-tag year-tag hidden">🎓 <span id="yearTagText"></span></span>
@@ -133,7 +136,28 @@
     const profileAvatar = document.getElementById('profileAvatar');
     const profileDisplayName = document.getElementById('profileDisplayName');
     const profileUsername = document.getElementById('profileUsername');
+    const profileXpBadge = document.getElementById('profileXpBadge');
     const profileFollowBtn = document.getElementById('profileFollowBtn');
+
+    let xpStats = {
+      posts: 0,
+      comments: 0,
+      likes: 0,
+      followers: 0,
+      following: 0
+    };
+
+    function updateXpDisplay() {
+      const totalXp =
+        (xpStats.posts * 5) +
+        (xpStats.comments * 3) +
+        (xpStats.likes * 1) +
+        (xpStats.followers * 25) +
+        (xpStats.following * 20);
+      if (profileXpBadge) {
+        profileXpBadge.textContent = `${totalXp} XP`;
+      }
+    }
     const statFollowersCount = document.getElementById('statFollowersCount');
     const statPostsCount = document.getElementById('statPostsCount');
     const statFollowingCount = document.getElementById('statFollowingCount');
@@ -283,6 +307,11 @@
 
           statFollowersCount.textContent = followersList.length;
           statFollowingCount.textContent = followingList.length;
+
+          xpStats.followers = followersList.length;
+          xpStats.following = followingList.length;
+          xpStats.comments = data.commentsCount || 0;
+          updateXpDisplay();
 
           if (!isOwnProfile) {
             isCurrentlyFollowing = Boolean(user && followersList.includes(user.uid));
