@@ -193,6 +193,9 @@ if (commentForm) {
       await updateDoc(doc(db, 'posts', activeDetailPostId), {
         commentsCount: increment(1)
       });
+      await setDoc(doc(db, 'users', currentUser.uid), {
+        commentsCount: increment(1)
+      }, { merge: true });
     } catch (err) {
       console.error("Failed to post comment:", err);
     }

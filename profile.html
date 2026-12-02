@@ -406,6 +406,14 @@
         userPostsFeed.innerHTML = '';
         statPostsCount.textContent = snapshot.size;
 
+        let totalLikes = 0;
+        snapshot.forEach((d) => {
+          totalLikes += (d.data().likes || []).length;
+        });
+        xpStats.posts = snapshot.size;
+        xpStats.likes = totalLikes;
+        updateXpDisplay();
+
         if (snapshot.empty) {
           userPostsFeed.innerHTML = '<p class="empty-state">No posts yet</p>';
           return;
