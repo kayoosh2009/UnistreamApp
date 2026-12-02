@@ -7,13 +7,15 @@ import {
   getDoc, 
   setDoc,
   collection, 
+  addDoc,
   updateDoc, 
   increment, 
   arrayUnion, 
   arrayRemove, 
   query, 
   orderBy, 
-  onSnapshot 
+  onSnapshot,
+  serverTimestamp
 } from './firebase.js';
 
 const feedContainer = document.getElementById('feed');
@@ -51,6 +53,149 @@ const authDialogCancel = document.getElementById('authDialogCancel');
 if (authDialogCancel) {
   authDialogCancel.addEventListener('click', () => {
     authDialogBackdrop.classList.remove('active');
+  });
+}
+
+const topToast = document.getElementById('topToast');
+let toastTimeout = null;
+
+function showTopToast(message) {
+  if (!topToast) return;
+  topToast.textContent = message;
+  topToast.classList.add('active');
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => {
+    topToast.classList.remove('active');
+  }, 2000);
+}
+
+const postDetailOverlay = document.getElementById('postDetailOverlay');
+const closePostDetailBtn = document.getElementById('closePostDetailBtn');
+const postDetailContent = document.getElementById('postDetailContent');
+const postCommentsList = document.getElementById('postCommentsList');
+const commentForm = document.getElementById('commentForm');
+const commentInput = document.getElementById('commentInput');
+
+let activeDetailPostId = null;
+let unsubscribeComments = null;
+
+function closePostDetail() {
+  if (postDetailOverlay) postDetailOverlay.classList.add('hidden');
+  activeDetailPostId = null;
+  if (unsubscribeComments) {
+    unsubscribeComments();
+    unsubscribeComments = null;
+  }
+}
+
+if (closePostDetailBtn) {
+  closePostDetailBtn.addEventListener('click', closePostDetail);
+}
+
+function openPostDetail(postId, post) {
+  if (!postDetailOverlay) return;
+  activeDetailPostId = postId;
+  postDetailOverlay.classList.remove('hidden');
+
+  postDetailContent.innerHTML = `
+    <div class="post" style="margin-bottom: 0;">
+      <div class="post-header">
+        <div class="post-author-box clickable" id="detailAuthorBox">
+          <img src="${post.authorAvatar || 'icons/stock.png'}" class="post-author-avatar" id="detailAuthorAvatar" referrerpolicy="no-referrer" onerror="this.src='icons/stock.png'">
+          <div class="post-author-details">
+            <div class="post-author-name-row">
+              <span class="post-author-name" id="detailAuthorName">${post.authorName || 'User'}</span>
+            </div>
+            <span class="post-time">${formatTimeAgo(post.createdAt)}</span>
+          </div>
+        </div>
+        <span class="post-id">#${post.postNumber || '1'}</span>
+      </div>
+      ${post.text ? `<p class="post-text">${post.text}</p>` : ''}
+      ${post.imageUrl ? `<img src="${post.imageUrl}" class="post-attachment-img" alt="Post photo">` : ''}
+    </div>
+  `;
+
+  const detailAuthorBox = document.getElementById('detailAuthorBox');
+  if (detailAuthorBox && post.authorId) {
+    detailAuthorBox.addEventListener('click', () => {
+      window.location.href = `profile.html?uid=${post.authorId}`;
+    });
+  }
+
+  getAuthorMeta(post.authorId, post).then((meta) => {
+    const imgEl = document.getElementById('detailAuthorAvatar');
+    const nameEl = document.getElementById('detailAuthorName');
+    if (imgEl && meta.avatarUrl) imgEl.src = meta.avatarUrl;
+    if (nameEl && meta.displayName) nameEl.textContent = meta.displayName;
+  });
+
+  if (unsubscribeComments) unsubscribeComments();
+  const commentsQuery = query(
+    collection(db, 'posts', postId, 'comments'),
+    orderBy('createdAt', 'asc')
+  );
+
+  unsubscribeComments = onSnapshot(commentsQuery, (snapshot) => {
+    postCommentsList.innerHTML = '';
+    if (snapshot.empty) {
+      postCommentsList.innerHTML = '<p class="empty-state">No comments yet</p>';
+      return;
+    }
+
+    snapshot.forEach((cDoc) => {
+      const c = cDoc.data();
+      const item = document.createElement('div');
+      item.className = 'comment-item';
+      item.innerHTML = `
+        <img src="${c.authorAvatar || 'icons/stock.png'}" class="comment-avatar" referrerpolicy="no-referrer" onerror="this.src='icons/stock.png'">
+        <div class="comment-body">
+          <div class="comment-header">
+            <span class="comment-author">${c.authorName || 'User'}</span>
+            <span class="comment-time">${formatTimeAgo(c.createdAt)}</span>
+          </div>
+          <p class="comment-text">${c.text}</p>
+        </div>
+      `;
+      if (c.authorId) {
+        item.querySelector('.comment-avatar').addEventListener('click', () => {
+          window.location.href = `profile.html?uid=${c.authorId}`;
+        });
+      }
+      postCommentsList.appendChild(item);
+    });
+  });
+}
+
+if (commentForm) {
+  commentForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!currentUser) {
+      authDialogBackdrop.classList.add('active');
+      return;
+    }
+    const text = commentInput.value.trim();
+    if (!text || !activeDetailPostId) return;
+
+    commentInput.value = '';
+    const cached = JSON.parse(localStorage.getItem('user_cached_profile') || 'null');
+    const authorName = (cached && cached.displayName) || currentUser.displayName || 'User';
+    const authorAvatar = (cached && cached.avatarUrl) || currentUser.photoURL || 'icons/stock.png';
+
+    try {
+      await addDoc(collection(db, 'posts', activeDetailPostId, 'comments'), {
+        text: text,
+        authorId: currentUser.uid,
+        authorName: authorName,
+        authorAvatar: authorAvatar,
+        createdAt: serverTimestamp()
+      });
+      await updateDoc(doc(db, 'posts', activeDetailPostId), {
+        commentsCount: increment(1)
+      });
+    } catch (err) {
+      console.error("Failed to post comment:", err);
+    }
   });
 }
 
@@ -255,14 +400,27 @@ onSnapshot(postsQuery, (snapshot) => {
       }
     });
 
+    const commentBtn = postElement.querySelector('.comment-btn');
+    if (commentBtn) {
+      commentBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openPostDetail(postId, post);
+      });
+    }
+
+    postElement.addEventListener('click', (e) => {
+      if (e.target.closest('button') || e.target.closest('.post-author-box')) return;
+      openPostDetail(postId, post);
+    });
+
     // Share link
     const shareBtn = postElement.querySelector('.share-btn');
-    shareBtn.addEventListener('click', async () => {
+    shareBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
       const shareUrl = `${window.location.origin}${window.location.pathname}#${postId}`;
       try {
         await navigator.clipboard.writeText(shareUrl);
-        shareBtn.style.opacity = '0.5';
-        setTimeout(() => { shareBtn.style.opacity = '1'; }, 400);
+        showTopToast('Link copied!');
       } catch (err) {
         console.error("Copy failed:", err);
       }
