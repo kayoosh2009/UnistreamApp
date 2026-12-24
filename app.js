@@ -44,6 +44,7 @@ const btnMenu = document.getElementById('btnMenu');
 const bottomSheet = document.getElementById('bottomSheet');
 const backdrop = document.getElementById('backdrop');
 const userAvatar = document.getElementById('userAvatar');
+const userAvatarMobile = document.getElementById('userAvatarMobile');
 const btnProfile = document.getElementById('btnProfile');
 const btnAddPost = document.getElementById('btnAddPost');
 const logoutBtn = document.getElementById('logoutBtn');
@@ -448,10 +449,15 @@ onSnapshot(postsQuery, (snapshot) => {
   });
 });
 
-// Instant render from local cache to prevent avatar flickering ⚡
+function setAvatarSrc(src) {
+  if (userAvatar) userAvatar.src = src;
+  if (userAvatarMobile) userAvatarMobile.src = src;
+}
+
+// Instant render from local cache to prevent avatar flickering
 const cachedProfile = JSON.parse(localStorage.getItem('user_cached_profile') || 'null');
 if (cachedProfile && cachedProfile.avatarUrl) {
-  userAvatar.src = cachedProfile.avatarUrl;
+  setAvatarSrc(cachedProfile.avatarUrl);
 }
 
 let currentUser = null;
@@ -472,7 +478,7 @@ onAuthStateChanged(auth, (user) => {
       currentUserFollowing = new Set(data.following || []);
       updateFollowButtonsUI();
       if (data.avatarUrl) {
-        userAvatar.src = data.avatarUrl;
+        setAvatarSrc(data.avatarUrl);
       }
     });
   } else {
@@ -610,10 +616,30 @@ function closeMenu() {
 function updateHeaderAvatar(user) {
   const cached = JSON.parse(localStorage.getItem('user_cached_profile') || 'null');
   if (cached && cached.avatarUrl) {
-    userAvatar.src = cached.avatarUrl;
+    setAvatarSrc(cached.avatarUrl);
   } else if (user && user.photoURL) {
-    userAvatar.src = user.photoURL;
+    setAvatarSrc(user.photoURL);
   } else {
-    userAvatar.src = 'icons/stock.png';
+    setAvatarSrc('icons/stock.png');
   }
 }
+
+const comingSoonBindings = [
+  ['btnFollowersDesktop', 'My Followers coming soon'],
+  ['btnFollowersMobile', 'My Followers coming soon'],
+  ['btnNotificationsDesktop', 'Notifications coming soon'],
+  ['btnNotificationsMobile', 'Notifications coming soon'],
+  ['btnArtCornerDesktop', 'Art Corner coming soon'],
+  ['btnArtCornerMobile', 'Art Corner coming soon'],
+  ['btnAboutDesktop', 'my unistream blog • Created by Kai Klimenko'],
+  ['btnAboutMobile', 'my unistream blog • Created by Kai Klimenko']
+];
+
+comingSoonBindings.forEach(([id, msg]) => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener('click', () => {
+    closeMenu();
+    showTopToast(msg);
+  });
+});
