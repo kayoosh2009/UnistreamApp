@@ -588,11 +588,128 @@ userAvatar.addEventListener('click', () => {
   });
 });
 
-btnAddPost.addEventListener('click', () => {
-  requireAuth(() => {
-    window.location.href = 'add-post.html';
+const btnAddPostDesktop = document.getElementById('btnAddPostDesktop');
+const newPostModal = document.getElementById('newPostModal');
+const closeNewPostModal = document.getElementById('closeNewPostModal');
+const modalAuthorAvatar = document.getElementById('modalAuthorAvatar');
+const modalAuthorName = document.getElementById('modalAuthorName');
+const modalPostText = document.getElementById('modalPostText');
+const modalPhotoInput = document.getElementById('modalPhotoInput');
+const modalPreviewContainer = document.getElementById('modalPreviewContainer');
+const modalPreviewImg = document.getElementById('modalPreviewImg');
+const modalRemoveImgBtn = document.getElementById('modalRemoveImgBtn');
+const modalPublishBtn = document.getElementById('modalPublishBtn');
+
+let selectedPostImageDataUrl = null;
+
+function openNewPostModal() {
+  if (!currentUser) {
+    authDialogBackdrop.classList.add('active');
+    return;
+  }
+  const cached = JSON.parse(localStorage.getItem('user_cached_profile') || 'null');
+  modalAuthorAvatar.src = (cached && cached.avatarUrl) || currentUser.photoURL || 'icons/stock.png';
+  modalAuthorName.textContent = (cached && cached.displayName) || currentUser.displayName || 'User';
+  newPostModal.classList.add('active');
+  setTimeout(() => modalPostText.focus(), 100);
+}
+
+function hideNewPostModal() {
+  if (newPostModal) newPostModal.classList.remove('active');
+}
+
+function clearModalComposer() {
+  modalPostText.value = '';
+  selectedPostImageDataUrl = null;
+  modalPhotoInput.value = '';
+  modalPreviewImg.src = '';
+  modalPreviewContainer.classList.add('hidden');
+}
+
+if (btnAddPost) btnAddPost.addEventListener('click', openNewPostModal);
+if (btnAddPostDesktop) btnAddPostDesktop.addEventListener('click', openNewPostModal);
+if (closeNewPostModal) closeNewPostModal.addEventListener('click', hideNewPostModal);
+
+if (newPostModal) {
+  newPostModal.addEventListener('click', (e) => {
+    if (e.target === newPostModal) hideNewPostModal();
   });
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && newPostModal && newPostModal.classList.contains('active')) {
+    hideNewPostModal();
+  }
 });
+
+if (modalPhotoInput) {
+  modalPhotoInput.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      selectedPostImageDataUrl = reader.result;
+      modalPreviewImg.src = selectedPostImageDataUrl;
+      modalPreviewContainer.classList.remove('hidden');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+if (modalRemoveImgBtn) {
+  modalRemoveImgBtn.addEventListener('click', () => {
+    selectedPostImageDataUrl = null;
+    modalPhotoInput.value = '';
+    modalPreviewImg.src = '';
+    modalPreviewContainer.classList.add('hidden');
+  });
+}
+
+if (modalPublishBtn) {
+  modalPublishBtn.addEventListener('click', async () => {
+    if (!currentUser) {
+      authDialogBackdrop.classList.add('active');
+      return;
+    }
+
+    const text = modalPostText.value.trim();
+    if (!text && !selectedPostImageDataUrl) {
+      showTopToast('Write something or attach a photo');
+      return;
+    }
+
+    modalPublishBtn.disabled = true;
+    modalPublishBtn.textContent = 'Publishing...';
+
+    const cached = JSON.parse(localStorage.getItem('user_cached_profile') || 'null');
+    const authorName = (cached && cached.displayName) || currentUser.displayName || 'User';
+    const authorAvatar = (cached && cached.avatarUrl) || currentUser.photoURL || 'icons/stock.png';
+
+    try {
+      await addDoc(collection(db, 'posts'), {
+        text,
+        imageUrl: selectedPostImageDataUrl || '',
+        authorId: currentUser.uid,
+        authorName,
+        authorAvatar,
+        likes: [],
+        commentsCount: 0,
+        views: 0,
+        createdAt: serverTimestamp()
+      });
+
+      clearModalComposer();
+      hideNewPostModal();
+      showTopToast('Post published!');
+    } catch (err) {
+      console.error('Publish failed:', err);
+      showTopToast('Failed to publish post');
+    } finally {
+      modalPublishBtn.disabled = false;
+      modalPublishBtn.textContent = 'Publish';
+    }
+  });
+}
 
 logoutBtn.addEventListener('click', async () => {
   localStorage.removeItem('user_cached_profile');
