@@ -590,6 +590,12 @@
 
           userPostsFeed.appendChild(postElement);
         });
+
+        liveSnapshot.postsCount = snapshot.size;
+        liveSnapshot.xpText = profileXpBadge ? profileXpBadge.textContent : '0 XP';
+        liveSnapshot.postsHtml = userPostsFeed.innerHTML;
+        saveCachedSnapshot(viewedUid, liveSnapshot);
+        hidePageLoader();
       });
     });
   </script>
