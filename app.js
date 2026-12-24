@@ -643,3 +643,12 @@ comingSoonBindings.forEach(([id, msg]) => {
     showTopToast(msg);
   });
 });
+
+// Hide global page loader once assets are ready
+const pageLoader = document.getElementById('pageLoader');
+if (pageLoader) {
+  window.addEventListener('load', () => {
+    pageLoader.classList.add('hidden-loader');
+    setTimeout(() => pageLoader.remove(), 400);
+  });
+}
