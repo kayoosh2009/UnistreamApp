@@ -149,7 +149,7 @@ body {
 /* Desktop Twitter-like layout */
 @media (min-width: 768px) {
   .bottom-nav {
-    display: none;
+    display: none !important;
   }
 
   .app-shell {
