@@ -167,7 +167,59 @@
     const userPostsFeed = document.getElementById('userPostsFeed');
     const settingsBtn = document.querySelector('.header-settings-btn');
 
-    if (!targetUid) {
+    const pageLoader = document.getElementById('pageLoader');
+    function hidePageLoader() {
+      if (!pageLoader || pageLoader.classList.contains('hidden-loader')) return;
+      pageLoader.classList.add('hidden-loader');
+      setTimeout(() => pageLoader.remove(), 400);
+    }
+
+    function getCacheKey(uid) {
+      return `profile_snapshot_${uid}`;
+    }
+
+    function getCachedSnapshot(uid) {
+      try {
+        return JSON.parse(localStorage.getItem(getCacheKey(uid)) || 'null');
+      } catch {
+        return null;
+      }
+    }
+
+    function saveCachedSnapshot(uid, nextSnapshot) {
+      const key = getCacheKey(uid);
+      const prevRaw = localStorage.getItem(key);
+      const nextRaw = JSON.stringify(nextSnapshot);
+      if (prevRaw === nextRaw) return false;
+      localStorage.removeItem(key);
+      localStorage.setItem(key, nextRaw);
+      return true;
+    }
+
+    function applyProfileSnapshot(snap) {
+      if (!snap) return;
+      if (snap.avatarUrl) profileAvatar.src = snap.avatarUrl;
+      if (snap.bannerUrl) profileBanner.src = snap.bannerUrl;
+      if (snap.displayName) profileDisplayName.textContent = snap.displayName;
+      if (snap.username) profileUsername.textContent = '@' + snap.username;
+      if (typeof snap.followersCount === 'number') statFollowersCount.textContent = snap.followersCount;
+      if (typeof snap.followingCount === 'number') statFollowingCount.textContent = snap.followingCount;
+      if (typeof snap.postsCount === 'number') statPostsCount.textContent = snap.postsCount;
+      if (snap.xpText && profileXpBadge) profileXpBadge.textContent = snap.xpText;
+      if (snap.postsHtml && userPostsFeed) userPostsFeed.innerHTML = snap.postsHtml;
+
+      const verifiedBadge = document.getElementById('profileVerifiedBadge');
+      if (verifiedBadge) verifiedBadge.classList.toggle('hidden', !snap.isVerified);
+    }
+
+    const lastUidKey = 'profile_last_own_uid';
+    const initialCacheUid = targetUid || localStorage.getItem(lastUidKey);
+    let initialSnapshot = initialCacheUid ? getCachedSnapshot(initialCacheUid) : null;
+
+    if (initialSnapshot) {
+      applyProfileSnapshot(initialSnapshot);
+      hidePageLoader();
+    } else if (!targetUid) {
       const cachedProfile = JSON.parse(localStorage.getItem('user_cached_profile') || 'null');
       if (cachedProfile) {
         if (cachedProfile.avatarUrl) profileAvatar.src = cachedProfile.avatarUrl;
@@ -176,6 +228,10 @@
         if (cachedProfile.username) profileUsername.textContent = '@' + cachedProfile.username;
       }
     }
+
+    window.addEventListener('load', () => {
+      setTimeout(hidePageLoader, 250);
+    });
 
     const btnMenu = document.getElementById('btnMenu');
     const bottomSheet = document.getElementById('bottomSheet');
@@ -257,6 +313,12 @@
 
       const viewedUid = targetUid || user.uid;
       const isOwnProfile = Boolean(user && viewedUid === user.uid);
+
+      if (isOwnProfile && user) {
+        localStorage.setItem(lastUidKey, user.uid);
+      }
+
+      const liveSnapshot = getCachedSnapshot(viewedUid) || {};
 
       if (!isOwnProfile && settingsBtn) {
         settingsBtn.classList.add('hidden');
@@ -385,6 +447,16 @@
             profileWorkBadge.classList.add('hidden');
           }
 
+          liveSnapshot.displayName = data.displayName || profileDisplayName.textContent || 'User Name';
+          liveSnapshot.username = data.username || (profileUsername.textContent || '').replace(/^@/, '');
+          liveSnapshot.avatarUrl = data.avatarUrl || profileAvatar.src || 'icons/stock.png';
+          liveSnapshot.bannerUrl = data.bannerUrl || profileBanner.src || 'icons/stock.png';
+          liveSnapshot.followersCount = followersList.length;
+          liveSnapshot.followingCount = followingList.length;
+          liveSnapshot.xpText = profileXpBadge ? profileXpBadge.textContent : '0 XP';
+          liveSnapshot.isVerified = Boolean(data.verifity || data.isVerified);
+          saveCachedSnapshot(viewedUid, liveSnapshot);
+
           if (isOwnProfile && user) {
             localStorage.setItem('user_cached_profile', JSON.stringify({
               displayName: data.displayName || user.displayName || '',
@@ -392,10 +464,11 @@
               avatarUrl: data.avatarUrl || user.photoURL || 'icons/stock.png',
               bannerUrl: data.bannerUrl || 'icons/stock.png',
               center: data.center || '',
-              isVerified: Boolean(data.isVerified)
+              isVerified: Boolean(data.verifity || data.isVerified)
             }));
           }
         }
+        hidePageLoader();
       }, (err) => {
         console.error("Profile load error:", err);
       });
