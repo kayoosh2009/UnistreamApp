@@ -732,8 +732,14 @@ if (modalPublishBtn) {
     const authorName = (cached && cached.displayName) || currentUser.displayName || 'User';
     const authorAvatar = (cached && cached.avatarUrl) || currentUser.photoURL || 'icons/stock.png';
 
+    const nextPostNumber = latestPostsCache.reduce((max, item) => {
+      const n = Number(item.data.postNumber) || 0;
+      return n > max ? n : max;
+    }, 0) + 1;
+
     try {
       await addDoc(collection(db, 'posts'), {
+        postNumber: nextPostNumber,
         text,
         imageUrl: selectedPostImageDataUrl || '',
         authorId: currentUser.uid,
