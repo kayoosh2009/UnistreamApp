@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="referrer" content="no-referrer">
+  <title>Art Studio — my unistream blog</title>
+  <link rel="icon" href="../icons/logo.png">
+  <link rel="stylesheet" href="../style.css">
+  <style>
+    .studio-container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 84px 16px 40px;
+    }
+
+    .studio-header-text {
+      margin-bottom: 24px;
+    }
+
+    .studio-header-text h1 {
+      font-size: 24px;
+      color: #030040;
+      margin: 0 0 6px 0;
+    }
+
+    .studio-header-text p {
+      font-size: 14px;
+      color: #666;
+      margin: 0;
+    }
+
+    .studio-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 16px;
+    }
+
+    .studio-card {
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      border-radius: 16px;
+      padding: 20px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      text-decoration: none;
+      color: inherit;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+
+    .studio-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px rgba(3, 0, 64, 0.08);
+      border-color: #030040;
+    }
+
+    .studio-card:active {
+      transform: scale(0.98);
+    }
+
+    .studio-card-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 12px;
+      background: #f4f5f9;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .studio-card-icon img {
+      width: 30px;
+      height: 30px;
+      object-fit: contain;
+    }
+
+    .studio-card-info {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .studio-card-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: #030040;
+    }
+
+    .studio-card-desc {
+      font-size: 13px;
+      color: #6b7280;
+      line-height: 1.3;
+    }
+
+    .back-icon-img {
+      width: 24px;
+      height: 24px;
+      object-fit: contain;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-left">
+      <button class="header-back-btn" onclick="window.location.href='../index.html'" style="background:none;border:none;cursor:pointer;padding:4px;" aria-label="Back">
+        <img src="../icons/back.png" alt="Back" class="back-icon-img">
+      </button>
+    </div>
+
+    <div class="header-center">
+      <span class="header-title">Art Studio</span>
+    </div>
+
+    <div class="header-right"></div>
+  </header>
+
+  <main class="studio-container">
+    <div class="studio-header-text">
+      <h1>Creative Tools</h1>
+      <p>Pick a tool to start creating.</p>
+    </div>
+
+    <div class="studio-grid">
+      <a href="qr.html" class="studio-card">
+        <div class="studio-card-icon">
+          <img src="../icons/qr.png" alt="QR Code Creator">
+        </div>
+        <div class="studio-card-info">
+          <span class="studio-card-title">QR Code Creator</span>
+          <span class="studio-card-desc">Generate custom QR codes for links, text, and more.</span>
+        </div>
+      </a>
+    </div>
+  </main>
+</body>
+</html>
