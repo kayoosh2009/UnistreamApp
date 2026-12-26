@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="no-referrer">
+  <title>Redirecting...</title>
+  <link rel="icon" href="../../icons/logo.png">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f4f5f9;
+      color: #030040;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .redirect-msg {
+      font-size: 14px;
+      color: #6b7280;
+    }
+    .stats-card {
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      border-radius: 16px;
+      padding: 24px;
+      width: 100%;
+      max-width: 340px;
+      box-shadow: 0 12px 28px rgba(3, 0, 64, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      text-align: center;
+    }
+    .stats-card.hidden, .redirect-msg.hidden {
+      display: none;
+    }
+    .stats-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #6b7280;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .stats-count {
+      font-size: 42px;
+      font-weight: 800;
+      color: #030040;
+      line-height: 1;
+    }
+    .stats-url {
+      font-size: 13px;
+      color: #4b5563;
+      word-break: break-all;
+      background: #f4f5f9;
+      padding: 10px 12px;
+      border-radius: 10px;
+    }
+    .stats-btn {
+      width: 100%;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 12px;
+      background: #030040;
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="loadingMsg" class="redirect-msg">Redirecting...</div>
+
+  <div id="statsCard" class="stats-card hidden">
+    <div class="stats-title">QR Stats (Owner)</div>
+    <div>
+      <div class="stats-count" id="clicksCount">0</div>
+      <div style="font-size:13px;color:#6b7280;margin-top:4px;">Total scans</div>
+    </div>
+    <div class="stats-url" id="targetUrl"></div>
+    <button type="button" id="goBtn" class="stats-btn">Go to link</button>
+  </div>
+
+  <script type="module">
+    import { handleTrackRedirect } from './qr-tracker.js';
+
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('r') || window.location.hash.slice(1);
+
+    if (!id) {
+      document.getElementById('loadingMsg').textContent = 'Invalid link.';
+    } else {
+      handleTrackRedirect(id, ({ url, clicks }) => {
+        document.title = 'QR Stats';
+        document.getElementById('loadingMsg').classList.add('hidden');
+        document.getElementById('clicksCount').textContent = clicks;
+        document.getElementById('targetUrl').textContent = url;
+        document.getElementById('goBtn').onclick = () => {
+          window.location.href = url;
+        };
+        document.getElementById('statsCard').classList.remove('hidden');
+      });
+    }
+  </script>
+</body>
+</html>
