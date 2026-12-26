@@ -307,12 +307,181 @@ function markPostViewed(postId) {
   }
 }
 
+let latestPostsCache = [];
+
+function createPostElement(postId, post) {
+  const likesList = post.likes || [];
+  const isLiked = currentUser && likesList.includes(currentUser.uid);
+  const likesCount = likesList.length;
+  const commentsCount = post.commentsCount || 0;
+  const viewsCount = post.views || 0;
+
+  const isOwnPost = currentUser && post.authorId === currentUser.uid;
+  const isFollowingAuthor = post.authorId && currentUserFollowing.has(post.authorId);
+
+  const postElement = document.createElement('div');
+  postElement.className = 'post';
+  postElement.innerHTML = `
+    <div class="post-header">
+      <div class="post-author-box ${post.authorId ? 'clickable' : ''}">
+        <img src="${post.authorAvatar || 'icons/stock.png'}" class="post-author-avatar" referrerpolicy="no-referrer" onerror="this.src='icons/stock.png'">
+        <div class="post-author-details">
+          <div class="post-author-name-row">
+            <span class="post-author-name">${post.authorName || 'User'}</span>
+            <img src="icons/verifity.png" class="verifity-badge-img hidden" alt="Verified">
+          </div>
+          <span class="post-time">${formatTimeAgo(post.createdAt)}</span>
+        </div>
+      </div>
+      <div class="post-header-actions">
+        ${post.authorId && !isOwnPost ? `
+          <button class="follow-btn ${isFollowingAuthor ? 'following' : ''}" data-author-id="${post.authorId}">
+            ${isFollowingAuthor ? 'Following' : 'Follow'}
+          </button>
+        ` : ''}
+        <span class="post-id">#${post.postNumber || '1'}</span>
+      </div>
+    </div>
+    ${post.text ? `<p class="post-text">${post.text}</p>` : ''}
+    ${post.imageUrl ? `<img src="${post.imageUrl}" class="post-attachment-img" alt="Post photo">` : ''}
+    <div class="post-footer">
+      <button class="post-action-btn like-btn" data-id="${postId}">
+        <img src="${isLiked ? 'icons/heart-on.png' : 'icons/heart-off.png'}" alt="Like">
+        <span>${likesCount}</span>
+      </button>
+      <button class="post-action-btn comment-btn" data-id="${postId}">
+        <img src="icons/coment.png" alt="Comments">
+        <span>${commentsCount}</span>
+      </button>
+      <button class="post-action-btn share-btn" data-id="${postId}">
+        <img src="icons/share.png" alt="Share">
+      </button>
+      <div class="post-action-btn views-badge">
+        <img src="icons/view.png" alt="Views">
+        <span>${viewsCount}</span>
+      </div>
+    </div>
+  `;
+
+  const authorBox = postElement.querySelector('.post-author-box');
+  if (authorBox && post.authorId) {
+    authorBox.addEventListener('click', () => {
+      window.location.href = `profile.html?uid=${post.authorId}`;
+    });
+  }
+
+  const followBtn = postElement.querySelector('.follow-btn');
+  if (followBtn && post.authorId) {
+    followBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleFollow(post.authorId);
+    });
+  }
+
+  const likeBtn = postElement.querySelector('.like-btn');
+  likeBtn.addEventListener('click', async () => {
+    if (!currentUser) {
+      authDialogBackdrop.classList.add('active');
+      return;
+    }
+    const postRef = doc(db, 'posts', postId);
+    if (isLiked) {
+      await updateDoc(postRef, { likes: arrayRemove(currentUser.uid) });
+    } else {
+      await updateDoc(postRef, { likes: arrayUnion(currentUser.uid) });
+    }
+  });
+
+  const commentBtn = postElement.querySelector('.comment-btn');
+  if (commentBtn) {
+    commentBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openPostDetail(postId, post);
+    });
+  }
+
+  postElement.addEventListener('click', (e) => {
+    if (e.target.closest('button') || e.target.closest('.post-author-box')) return;
+    openPostDetail(postId, post);
+  });
+
+  const shareBtn = postElement.querySelector('.share-btn');
+  shareBtn.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    const shareUrl = `${window.location.origin}${window.location.pathname}#${postId}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      showTopToast('Link copied!');
+    } catch (err) {
+      console.error("Copy failed:", err);
+    }
+  });
+
+  const verifityBadge = postElement.querySelector('.verifity-badge-img');
+  const avatarImg = postElement.querySelector('.post-author-avatar');
+  const authorNameEl = postElement.querySelector('.post-author-name');
+  getAuthorMeta(post.authorId, post).then((meta) => {
+    if (meta.isVerified && verifityBadge) verifityBadge.classList.remove('hidden');
+    if (meta.avatarUrl && avatarImg) avatarImg.src = meta.avatarUrl;
+    if (meta.displayName && authorNameEl) authorNameEl.textContent = meta.displayName;
+  });
+
+  return postElement;
+}
+
+function renderRecommendedFeed(posts) {
+  if (!feedRecommended) return;
+  feedRecommended.innerHTML = '';
+
+  if (!posts.length) {
+    feedRecommended.innerHTML = '<p class="empty-state">No recommendations yet</p>';
+    return;
+  }
+
+  const authorAffinity = new Map();
+  if (currentUser) {
+    posts.forEach(({ data }) => {
+      const aid = data.authorId;
+      if (!aid) return;
+      const likedByMe = Array.isArray(data.likes) && data.likes.includes(currentUser.uid);
+      if (likedByMe) {
+        authorAffinity.set(aid, (authorAffinity.get(aid) || 0) + 5);
+      }
+      if (currentUserFollowing.has(aid)) {
+        authorAffinity.set(aid, (authorAffinity.get(aid) || 0) + 8);
+      }
+    });
+  }
+
+  const nowMs = Date.now();
+  const ranked = [...posts]
+    .map((item) => {
+      const d = item.data;
+      const likes = (d.likes || []).length;
+      const comments = d.commentsCount || 0;
+      const affinity = d.authorId ? (authorAffinity.get(d.authorId) || 0) : 0;
+      const createdMs = d.createdAt && d.createdAt.toMillis ? d.createdAt.toMillis() : 0;
+      const ageDays = createdMs ? (nowMs - createdMs) / 86400000 : 30;
+      const freshnessBonus = Math.max(0, 7 - ageDays);
+      const score = (affinity * 4) + (likes * 2) + (comments * 3) + freshnessBonus;
+      return { ...item, score };
+    })
+    .sort((a, b) => b.score - a.score);
+
+  ranked.forEach(({ id, data }) => {
+    feedRecommended.appendChild(createPostElement(id, data));
+  });
+}
+
 // Real-time public feed
 const postsQuery = query(collection(db, 'posts'), orderBy('createdAt', 'desc'));
 onSnapshot(postsQuery, (snapshot) => {
   feedContainer.innerHTML = '';
+  latestPostsCache = [];
+
   if (snapshot.empty) {
     feedContainer.innerHTML = '<p class="empty-state">No posts yet</p>';
+    renderRecommendedFeed([]);
     return;
   }
 
@@ -320,133 +489,11 @@ onSnapshot(postsQuery, (snapshot) => {
     const post = postDoc.data();
     const postId = postDoc.id;
     markPostViewed(postId);
-
-    const likesList = post.likes || [];
-    const isLiked = currentUser && likesList.includes(currentUser.uid);
-    const likesCount = likesList.length;
-    const commentsCount = post.commentsCount || 0;
-    const viewsCount = post.views || 0;
-
-    const isOwnPost = currentUser && post.authorId === currentUser.uid;
-    const isFollowingAuthor = post.authorId && currentUserFollowing.has(post.authorId);
-
-    const postElement = document.createElement('div');
-    postElement.className = 'post';
-    postElement.innerHTML = `
-      <div class="post-header">
-        <div class="post-author-box ${post.authorId ? 'clickable' : ''}">
-          <img src="${post.authorAvatar || 'icons/stock.png'}" class="post-author-avatar" referrerpolicy="no-referrer" onerror="this.src='icons/stock.png'">
-          <div class="post-author-details">
-            <div class="post-author-name-row">
-              <span class="post-author-name">${post.authorName || 'User'}</span>
-              <img src="icons/verifity.png" class="verifity-badge-img hidden" alt="Verified">
-            </div>
-            <span class="post-time">${formatTimeAgo(post.createdAt)}</span>
-          </div>
-        </div>
-        <div class="post-header-actions">
-          ${post.authorId && !isOwnPost ? `
-            <button class="follow-btn ${isFollowingAuthor ? 'following' : ''}" data-author-id="${post.authorId}">
-              ${isFollowingAuthor ? 'Following' : 'Follow'}
-            </button>
-          ` : ''}
-          <span class="post-id">#${post.postNumber || '1'}</span>
-        </div>
-      </div>
-      ${post.text ? `<p class="post-text">${post.text}</p>` : ''}
-      ${post.imageUrl ? `<img src="${post.imageUrl}" class="post-attachment-img" alt="Post photo">` : ''}
-      <div class="post-footer">
-        <button class="post-action-btn like-btn" data-id="${postId}">
-          <img src="${isLiked ? 'icons/heart-on.png' : 'icons/heart-off.png'}" alt="Like">
-          <span>${likesCount}</span>
-        </button>
-        <button class="post-action-btn comment-btn" data-id="${postId}">
-          <img src="icons/coment.png" alt="Comments">
-          <span>${commentsCount}</span>
-        </button>
-        <button class="post-action-btn share-btn" data-id="${postId}">
-          <img src="icons/share.png" alt="Share">
-        </button>
-        <div class="post-action-btn views-badge">
-          <img src="icons/view.png" alt="Views">
-          <span>${viewsCount}</span>
-        </div>
-      </div>
-    `;
-
-    const authorBox = postElement.querySelector('.post-author-box');
-    if (authorBox && post.authorId) {
-      authorBox.addEventListener('click', () => {
-        window.location.href = `profile.html?uid=${post.authorId}`;
-      });
-    }
-
-    const followBtn = postElement.querySelector('.follow-btn');
-    if (followBtn && post.authorId) {
-      followBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        toggleFollow(post.authorId);
-      });
-    }
-
-    // Like toggle
-    const likeBtn = postElement.querySelector('.like-btn');
-    likeBtn.addEventListener('click', async () => {
-      if (!currentUser) {
-        authDialogBackdrop.classList.add('active');
-        return;
-      }
-      const postRef = doc(db, 'posts', postId);
-      if (isLiked) {
-        await updateDoc(postRef, { likes: arrayRemove(currentUser.uid) });
-      } else {
-        await updateDoc(postRef, { likes: arrayUnion(currentUser.uid) });
-      }
-    });
-
-    const commentBtn = postElement.querySelector('.comment-btn');
-    if (commentBtn) {
-      commentBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openPostDetail(postId, post);
-      });
-    }
-
-    postElement.addEventListener('click', (e) => {
-      if (e.target.closest('button') || e.target.closest('.post-author-box')) return;
-      openPostDetail(postId, post);
-    });
-
-    // Share link
-    const shareBtn = postElement.querySelector('.share-btn');
-    shareBtn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      const shareUrl = `${window.location.origin}${window.location.pathname}#${postId}`;
-      try {
-        await navigator.clipboard.writeText(shareUrl);
-        showTopToast('Link copied!');
-      } catch (err) {
-        console.error("Copy failed:", err);
-      }
-    });
-
-    const verifityBadge = postElement.querySelector('.verifity-badge-img');
-    const avatarImg = postElement.querySelector('.post-author-avatar');
-    const authorNameEl = postElement.querySelector('.post-author-name');
-    getAuthorMeta(post.authorId, post).then((meta) => {
-      if (meta.isVerified && verifityBadge) {
-        verifityBadge.classList.remove('hidden');
-      }
-      if (meta.avatarUrl && avatarImg) {
-        avatarImg.src = meta.avatarUrl;
-      }
-      if (meta.displayName && authorNameEl) {
-        authorNameEl.textContent = meta.displayName;
-      }
-    });
-
-    feedContainer.appendChild(postElement);
+    latestPostsCache.push({ id: postId, data: post });
+    feedContainer.appendChild(createPostElement(postId, post));
   });
+
+  renderRecommendedFeed(latestPostsCache);
 });
 
 function setAvatarSrc(src) {
