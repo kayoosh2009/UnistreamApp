@@ -235,18 +235,40 @@ body {
     color: #8c8c99;
   }
 
+  body {
+    height: auto;
+    min-height: 100vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  .app-shell {
+    height: auto;
+    min-height: calc(100vh - 60px);
+    overflow: visible;
+  }
+
   .feed-column {
     width: 100%;
     max-width: 620px;
+    height: auto;
     margin: 0 auto;
     background-color: #ffffff;
-    border-left: 1px solid #ededf2;
-    border-right: 1px solid #ededf2;
+    border-left: none;
+    border-right: none;
+    overflow: visible;
+  }
+
+  .feed-tabs-bar {
+    position: sticky;
+    top: 60px;
+    border-bottom: none;
   }
 
   .feed-container {
     margin-bottom: 0;
     padding: 20px;
+    overflow: visible;
   }
 
   .avatar-header {

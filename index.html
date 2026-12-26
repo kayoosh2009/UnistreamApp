@@ -81,11 +81,11 @@
 
     <div class="feed-column">
       <div class="feed-tabs-bar">
-        <button class="feed-tab-btn active" id="tabFeedGlobal">All</button>
-        <button class="feed-tab-btn" id="tabFeedRecommended">
+        <button class="feed-tab-btn active" id="tabFeedRecommended">
           <span>Recommended</span>
           <span class="beta-badge">beta</span>
         </button>
+        <button class="feed-tab-btn" id="tabFeedGlobal">All</button>
         <button class="feed-tab-btn" id="tabFeedPolls">
           <span>Polls</span>
           <span class="beta-badge">beta</span>
@@ -93,9 +93,9 @@
       </div>
 
       <main class="feed-container">
-        <div id="feed" class="tab-feed-view"></div>
+        <div id="feed" class="tab-feed-view hidden"></div>
 
-        <div id="feedRecommended" class="tab-feed-view hidden">
+        <div id="feedRecommended" class="tab-feed-view">
           <div class="beta-placeholder-card">
             <span class="beta-pill">[beta]</span>
             <h3>Recommended Feed</h3>
