@@ -377,37 +377,24 @@
   </aside>
 
   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js"></script>
-  <script>
-    const currentUser = localStorage.getItem('currentUser') || localStorage.getItem('uid') || 'local_owner';
+  <script type="module">
+    import { createOrGetTrackLink, handleTrackRedirect } from './qr-tracker.js';
 
-    // Handle redirect tracking if ?r=ID is present
     const params = new URLSearchParams(window.location.search);
     const redirectId = params.get('r');
     if (redirectId) {
-      const store = JSON.parse(localStorage.getItem('qr_tracks') || '{}');
-      const entry = store[redirectId];
-      if (entry) {
-        entry.clicks = (entry.clicks || 0) + 1;
-        localStorage.setItem('qr_tracks', JSON.stringify(store));
-
-        const isOwner = entry.owner && entry.owner === currentUser;
-        if (isOwner) {
-          window.addEventListener('DOMContentLoaded', () => {
-            const drawer = document.getElementById('qrStatsDrawer');
-            document.getElementById('drawerClicks').textContent = entry.clicks;
-            document.getElementById('drawerTargetUrl').textContent = entry.url;
-            document.getElementById('drawerGoBtn').onclick = () => {
-              window.location.href = entry.url;
-            };
-            document.getElementById('closeStatsDrawer').onclick = () => {
-              drawer.classList.add('hidden');
-            };
-            drawer.classList.remove('hidden');
-          });
-        } else {
-          window.location.replace(entry.url);
-        }
-      }
+      handleTrackRedirect(redirectId, ({ url, clicks }) => {
+        const drawer = document.getElementById('qrStatsDrawer');
+        document.getElementById('drawerClicks').textContent = clicks;
+        document.getElementById('drawerTargetUrl').textContent = url;
+        document.getElementById('drawerGoBtn').onclick = () => {
+          window.location.href = url;
+        };
+        document.getElementById('closeStatsDrawer').onclick = () => {
+          drawer.classList.add('hidden');
+        };
+        drawer.classList.remove('hidden');
+      });
     }
 
     const qrText = document.getElementById('qrText');
@@ -435,17 +422,13 @@
     let customImgDataUrl = null;
     let currentTrackId = null;
 
-    function getTrackUrl(targetUrl) {
-      const store = JSON.parse(localStorage.getItem('qr_tracks') || '{}');
-      if (!currentTrackId || !store[currentTrackId] || store[currentTrackId].url !== targetUrl) {
-        currentTrackId = Math.random().toString(36).slice(2, 8);
-        store[currentTrackId] = { url: targetUrl, clicks: 0, owner: currentUser };
-        localStorage.setItem('qr_tracks', JSON.stringify(store));
-      }
+    async function getTrackUrl(targetUrl) {
+      const { id, clicks } = await createOrGetTrackLink(targetUrl, currentTrackId);
+      currentTrackId = id;
       const base = window.location.origin + window.location.pathname;
       const tracked = `${base}?r=${currentTrackId}`;
       trackUrlDisplay.textContent = tracked;
-      trackClicksCount.textContent = store[currentTrackId].clicks || 0;
+      trackClicksCount.textContent = clicks;
       return tracked;
     }
 
@@ -491,7 +474,7 @@
       img.src = src;
     }
 
-    function renderQR() {
+    async function renderQR() {
       const rawValue = qrText.value.trim();
       if (!rawValue) {
         const ctx = qrCanvas.getContext('2d');
@@ -500,7 +483,7 @@
         return;
       }
 
-      const value = chkTrackLink.checked ? getTrackUrl(rawValue) : rawValue;
+      const value = chkTrackLink.checked ? await getTrackUrl(rawValue) : rawValue;
       const size = parseInt(qrSize.value, 10);
       const isTransparent = chkTransparent.checked;
       qrCanvasWrap.classList.toggle('checkerboard', isTransparent);
