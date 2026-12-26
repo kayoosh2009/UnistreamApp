@@ -258,13 +258,24 @@
         </div>
       </div>
 
-      <div class="qr-field">
-        <label for="qrSize">Size</label>
-        <select id="qrSize" class="qr-select">
-          <option value="256">256 × 256 px</option>
-          <option value="512" selected>512 × 512 px</option>
-          <option value="1024">1024 × 1024 px</option>
-        </select>
+      <div class="qr-colors-row">
+        <div class="qr-field">
+          <label for="qrSize">Size</label>
+          <select id="qrSize" class="qr-select">
+            <option value="256">256 × 256 px</option>
+            <option value="512" selected>512 × 512 px</option>
+            <option value="1024">1024 × 1024 px</option>
+          </select>
+        </div>
+
+        <div class="qr-field">
+          <label for="qrStyle">QR Style</label>
+          <select id="qrStyle" class="qr-select">
+            <option value="classic">Classic</option>
+            <option value="dots" selected>Dots</option>
+            <option value="lines">Lines (smooth)</option>
+          </select>
+        </div>
       </div>
 
       <div class="qr-check-group">
@@ -326,6 +337,7 @@
     const qrColor = document.getElementById('qrColor');
     const qrBg = document.getElementById('qrBg');
     const qrSize = document.getElementById('qrSize');
+    const qrStyle = document.getElementById('qrStyle');
     const qrCanvas = document.getElementById('qrCanvas');
     const qrCanvasWrap = document.getElementById('qrCanvasWrap');
     const downloadBtn = document.getElementById('downloadBtn');
@@ -399,6 +411,46 @@
       img.src = src;
     }
 
+    function drawRoundedRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function isInFinderPattern(row, col, count) {
+      const inTopLeft = row < 7 && col < 7;
+      const inTopRight = row < 7 && col >= count - 7;
+      const inBottomLeft = row >= count - 7 && col < 7;
+      return inTopLeft || inTopRight || inBottomLeft;
+    }
+
+    function drawFinderEye(ctx, x, y, moduleSize, darkColor, bgColor, isTransparent) {
+      const outer = moduleSize * 7;
+      const innerCut = moduleSize * 5;
+      const core = moduleSize * 3;
+
+      ctx.fillStyle = darkColor;
+      drawRoundedRect(ctx, x, y, outer, outer, moduleSize * 2);
+
+      if (isTransparent) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'destination-out';
+        drawRoundedRect(ctx, x + moduleSize, y + moduleSize, innerCut, innerCut, moduleSize * 1.4);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = bgColor;
+        drawRoundedRect(ctx, x + moduleSize, y + moduleSize, innerCut, innerCut, moduleSize * 1.4);
+      }
+
+      ctx.fillStyle = darkColor;
+      drawRoundedRect(ctx, x + moduleSize * 2, y + moduleSize * 2, core, core, moduleSize * 1.0);
+    }
+
     async function renderQR() {
       const rawValue = qrText.value.trim();
       if (!rawValue) {
@@ -413,23 +465,94 @@
       const isTransparent = chkTransparent.checked;
       qrCanvasWrap.classList.toggle('checkerboard', isTransparent);
       qrBg.disabled = isTransparent;
-
       downloadBtn.disabled = false;
-      QRCode.toCanvas(qrCanvas, value, {
-        width: size,
-        margin: 2,
-        errorCorrectionLevel: (chkUnistreamIcon.checked || chkCustomIcon.checked) ? 'H' : 'M',
-        color: {
-          dark: qrColor.value,
-          light: isTransparent ? '#00000000' : qrBg.value
+
+      const ecl = (chkUnistreamIcon.checked || chkCustomIcon.checked) ? 'H' : 'M';
+      const qr = QRCode.create(value, { errorCorrectionLevel: ecl });
+      const count = qr.modules.size;
+      const marginModules = 2;
+      const totalModules = count + marginModules * 2;
+      const moduleSize = size / totalModules;
+      const offset = marginModules * moduleSize;
+
+      qrCanvas.width = size;
+      qrCanvas.height = size;
+      const ctx = qrCanvas.getContext('2d');
+      ctx.clearRect(0, 0, size, size);
+
+      if (!isTransparent) {
+        ctx.fillStyle = qrBg.value;
+        ctx.fillRect(0, 0, size, size);
+      }
+
+      const style = qrStyle.value;
+      ctx.fillStyle = qrColor.value;
+
+      if (style === 'classic') {
+        for (let r = 0; r < count; r++) {
+          for (let c = 0; c < count; c++) {
+            if (!qr.modules.get(r, c)) continue;
+            ctx.fillRect(offset + c * moduleSize, offset + r * moduleSize, moduleSize + 0.3, moduleSize + 0.3);
+          }
         }
-      }, (err) => {
-        if (err) {
-          console.error('QR generation failed:', err);
-          return;
+      } else if (style === 'dots') {
+        const dotRadius = moduleSize * 0.42;
+        for (let r = 0; r < count; r++) {
+          for (let c = 0; c < count; c++) {
+            if (isInFinderPattern(r, c, count)) continue;
+            if (!qr.modules.get(r, c)) continue;
+            const cx = offset + (c + 0.5) * moduleSize;
+            const cy = offset + (r + 0.5) * moduleSize;
+            ctx.beginPath();
+            ctx.arc(cx, cy, dotRadius, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
-        renderCenterIcon(size);
-      });
+        drawFinderEye(ctx, offset, offset, moduleSize, qrColor.value, qrBg.value, isTransparent);
+        drawFinderEye(ctx, offset + (count - 7) * moduleSize, offset, moduleSize, qrColor.value, qrBg.value, isTransparent);
+        drawFinderEye(ctx, offset, offset + (count - 7) * moduleSize, moduleSize, qrColor.value, qrBg.value, isTransparent);
+      } else {
+        // Smooth connected lines with rounded outer corners
+        for (let r = 0; r < count; r++) {
+          for (let c = 0; c < count; c++) {
+            if (isInFinderPattern(r, c, count)) continue;
+            if (!qr.modules.get(r, c)) continue;
+
+            const top = r > 0 && qr.modules.get(r - 1, c);
+            const bottom = r < count - 1 && qr.modules.get(r + 1, c);
+            const left = c > 0 && qr.modules.get(r, c - 1);
+            const right = c < count - 1 && qr.modules.get(r, c + 1);
+
+            const x = offset + c * moduleSize;
+            const y = offset + r * moduleSize;
+            const s = moduleSize + 0.25;
+            const rad = moduleSize * 0.45;
+
+            const tl = (!top && !left) ? rad : 0;
+            const tr = (!top && !right) ? rad : 0;
+            const br = (!bottom && !right) ? rad : 0;
+            const bl = (!bottom && !left) ? rad : 0;
+
+            ctx.beginPath();
+            ctx.moveTo(x + tl, y);
+            ctx.lineTo(x + s - tr, y);
+            if (tr) ctx.quadraticCurveTo(x + s, y, x + s, y + tr);
+            ctx.lineTo(x + s, y + s - br);
+            if (br) ctx.quadraticCurveTo(x + s, y + s, x + s - br, y + s);
+            ctx.lineTo(x + bl, y + s);
+            if (bl) ctx.quadraticCurveTo(x, y + s, x, y + s - bl);
+            ctx.lineTo(x, y + tl);
+            if (tl) ctx.quadraticCurveTo(x, y, x + tl, y);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+        drawFinderEye(ctx, offset, offset, moduleSize, qrColor.value, qrBg.value, isTransparent);
+        drawFinderEye(ctx, offset + (count - 7) * moduleSize, offset, moduleSize, qrColor.value, qrBg.value, isTransparent);
+        drawFinderEye(ctx, offset, offset + (count - 7) * moduleSize, moduleSize, qrColor.value, qrBg.value, isTransparent);
+      }
+
+      renderCenterIcon(size);
     }
 
     function updateIconRadiusVisibility() {
@@ -481,7 +604,7 @@
       radio.addEventListener('change', renderQR);
     });
 
-    [qrText, qrColor, qrBg, qrSize, chkTransparent].forEach(el => {
+    [qrText, qrColor, qrBg, qrSize, qrStyle, chkTransparent].forEach(el => {
       el.addEventListener('input', renderQR);
       el.addEventListener('change', renderQR);
     });
