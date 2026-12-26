@@ -78,6 +78,87 @@
       cursor: pointer;
     }
 
+    .qr-check-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-top: 4px;
+      border-top: 1px solid #f0f0f5;
+    }
+
+    .qr-check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      color: #1f2937;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .qr-check-row input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: #030040;
+      cursor: pointer;
+    }
+
+    .qr-sub-options {
+      padding: 10px 12px;
+      background: #f4f5f9;
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .qr-sub-options.hidden {
+      display: none;
+    }
+
+    .qr-radio-row {
+      display: flex;
+      gap: 12px;
+      font-size: 13px;
+    }
+
+    .qr-radio-row label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      font-weight: 500;
+    }
+
+    .qr-track-box {
+      padding: 10px 12px;
+      background: #f4f5f9;
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13px;
+      word-break: break-all;
+    }
+
+    .qr-track-box.hidden {
+      display: none;
+    }
+
+    .qr-track-stats {
+      font-weight: 600;
+      color: #030040;
+    }
+
+    .qr-canvas-wrap.checkerboard {
+      background-image: linear-gradient(45deg, #e5e7eb 25%, transparent 25%),
+                        linear-gradient(-45deg, #e5e7eb 25%, transparent 25%),
+                        linear-gradient(45deg, transparent 75%, #e5e7eb 75%),
+                        linear-gradient(-45deg, transparent 75%, #e5e7eb 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    }
+
     .qr-preview-box {
       display: flex;
       flex-direction: column;
@@ -157,7 +238,7 @@
     <section class="qr-panel">
       <div class="qr-field">
         <label for="qrText">Text or URL</label>
-        <input type="text" id="qrText" class="qr-input" placeholder="https://example.com" value="https://example.com">
+        <input type="text" id="qrText" class="qr-input" placeholder="https://uniblog.kayoosh2009.workers.dev" value="https://uniblog.kayoosh2009.workers.dev">
       </div>
 
       <div class="qr-colors-row">
@@ -180,10 +261,49 @@
           <option value="1024">1024 × 1024 px</option>
         </select>
       </div>
+
+      <div class="qr-check-group">
+        <label class="qr-check-row">
+          <input type="checkbox" id="chkTransparent">
+          <span>Transparent background</span>
+        </label>
+
+        <label class="qr-check-row">
+          <input type="checkbox" id="chkUnistreamIcon">
+          <span>Use unistream icon</span>
+        </label>
+        <div id="unistreamOptions" class="qr-sub-options hidden">
+          <div class="qr-radio-row">
+            <label><input type="radio" name="uniIcon" value="../../icons/logo.png" checked> logo.png</label>
+            <label><input type="radio" name="uniIcon" value="../../icons/logo-bold.png"> logo-bold.png</label>
+          </div>
+        </div>
+
+        <label class="qr-check-row">
+          <input type="checkbox" id="chkCustomIcon">
+          <span>Add custom photo to center</span>
+        </label>
+        <div id="customIconOptions" class="qr-sub-options hidden">
+          <input type="file" id="customIconInput" accept="image/*">
+          <div class="qr-field">
+            <label for="iconRadius">Corner radius: <span id="iconRadiusVal">50%</span></label>
+            <input type="range" id="iconRadius" min="0" max="50" value="50">
+          </div>
+        </div>
+
+        <label class="qr-check-row">
+          <input type="checkbox" id="chkTrackLink">
+          <span>Tracking link (with click counter)</span>
+        </label>
+        <div id="trackLinkBox" class="qr-track-box hidden">
+          <span id="trackUrlDisplay"></span>
+          <span class="qr-track-stats">Clicks: <span id="trackClicksCount">0</span></span>
+        </div>
+      </div>
     </section>
 
     <section class="qr-panel qr-preview-box">
-      <div class="qr-canvas-wrap">
+      <div class="qr-canvas-wrap" id="qrCanvasWrap">
         <canvas id="qrCanvas"></canvas>
       </div>
       <button type="button" id="downloadBtn" class="qr-btn">Download PNG</button>
@@ -192,36 +312,175 @@
 
   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
   <script>
+    // Handle redirect tracking if ?r=ID is present
+    const params = new URLSearchParams(window.location.search);
+    const redirectId = params.get('r');
+    if (redirectId) {
+      const store = JSON.parse(localStorage.getItem('qr_tracks') || '{}');
+      if (store[redirectId]) {
+        store[redirectId].clicks = (store[redirectId].clicks || 0) + 1;
+        localStorage.setItem('qr_tracks', JSON.stringify(store));
+        window.location.replace(store[redirectId].url);
+      }
+    }
+
     const qrText = document.getElementById('qrText');
     const qrColor = document.getElementById('qrColor');
     const qrBg = document.getElementById('qrBg');
     const qrSize = document.getElementById('qrSize');
     const qrCanvas = document.getElementById('qrCanvas');
+    const qrCanvasWrap = document.getElementById('qrCanvasWrap');
     const downloadBtn = document.getElementById('downloadBtn');
 
+    const chkTransparent = document.getElementById('chkTransparent');
+    const chkUnistreamIcon = document.getElementById('chkUnistreamIcon');
+    const unistreamOptions = document.getElementById('unistreamOptions');
+    const chkCustomIcon = document.getElementById('chkCustomIcon');
+    const customIconOptions = document.getElementById('customIconOptions');
+    const customIconInput = document.getElementById('customIconInput');
+    const iconRadius = document.getElementById('iconRadius');
+    const iconRadiusVal = document.getElementById('iconRadiusVal');
+    const chkTrackLink = document.getElementById('chkTrackLink');
+    const trackLinkBox = document.getElementById('trackLinkBox');
+    const trackUrlDisplay = document.getElementById('trackUrlDisplay');
+    const trackClicksCount = document.getElementById('trackClicksCount');
+
+    let customImgDataUrl = null;
+    let currentTrackId = null;
+
+    function getTrackUrl(targetUrl) {
+      const store = JSON.parse(localStorage.getItem('qr_tracks') || '{}');
+      if (!currentTrackId || !store[currentTrackId] || store[currentTrackId].url !== targetUrl) {
+        currentTrackId = Math.random().toString(36).slice(2, 8);
+        store[currentTrackId] = { url: targetUrl, clicks: 0 };
+        localStorage.setItem('qr_tracks', JSON.stringify(store));
+      }
+      const base = window.location.origin + window.location.pathname;
+      const tracked = `${base}?r=${currentTrackId}`;
+      trackUrlDisplay.textContent = tracked;
+      trackClicksCount.textContent = store[currentTrackId].clicks || 0;
+      return tracked;
+    }
+
+    function drawRoundedImage(ctx, img, x, y, size, radiusPercent) {
+      const r = (size / 2) * (radiusPercent / 50);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + size, y, x + size, y + size, r);
+      ctx.arcTo(x + size, y + size, x, y + size, r);
+      ctx.arcTo(x, y + size, x, y, r);
+      ctx.arcTo(x, y, x + size, y, r);
+      ctx.closePath();
+
+      if (!chkTransparent.checked) {
+        ctx.fillStyle = qrBg.value;
+        ctx.fill();
+      }
+      ctx.clip();
+      ctx.drawImage(img, x, y, size, size);
+      ctx.restore();
+    }
+
+    function renderCenterIcon(size) {
+      let src = null;
+      if (chkCustomIcon.checked && customImgDataUrl) {
+        src = customImgDataUrl;
+      } else if (chkUnistreamIcon.checked) {
+        const selected = document.querySelector('input[name="uniIcon"]:checked');
+        src = selected ? selected.value : '../../icons/logo.png';
+      }
+      if (!src) return;
+
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const ctx = qrCanvas.getContext('2d');
+        const iconSize = Math.floor(size * 0.22);
+        const pos = Math.floor((size - iconSize) / 2);
+        const radius = chkCustomIcon.checked ? parseInt(iconRadius.value, 10) : 18;
+        drawRoundedImage(ctx, img, pos, pos, iconSize, radius);
+      };
+      img.src = src;
+    }
+
     function renderQR() {
-      const value = qrText.value.trim();
-      if (!value) {
+      const rawValue = qrText.value.trim();
+      if (!rawValue) {
         const ctx = qrCanvas.getContext('2d');
         ctx.clearRect(0, 0, qrCanvas.width, qrCanvas.height);
         downloadBtn.disabled = true;
         return;
       }
 
+      const value = chkTrackLink.checked ? getTrackUrl(rawValue) : rawValue;
+      const size = parseInt(qrSize.value, 10);
+      const isTransparent = chkTransparent.checked;
+      qrCanvasWrap.classList.toggle('checkerboard', isTransparent);
+      qrBg.disabled = isTransparent;
+
       downloadBtn.disabled = false;
       QRCode.toCanvas(qrCanvas, value, {
-        width: parseInt(qrSize.value, 10),
+        width: size,
         margin: 2,
+        errorCorrectionLevel: (chkUnistreamIcon.checked || chkCustomIcon.checked) ? 'H' : 'M',
         color: {
           dark: qrColor.value,
-          light: qrBg.value
+          light: isTransparent ? '#00000000' : qrBg.value
         }
       }, (err) => {
-        if (err) console.error('QR generation failed:', err);
+        if (err) {
+          console.error('QR generation failed:', err);
+          return;
+        }
+        renderCenterIcon(size);
       });
     }
 
-    [qrText, qrColor, qrBg, qrSize].forEach(el => {
+    chkUnistreamIcon.addEventListener('change', () => {
+      if (chkUnistreamIcon.checked) {
+        chkCustomIcon.checked = false;
+        customIconOptions.classList.add('hidden');
+      }
+      unistreamOptions.classList.toggle('hidden', !chkUnistreamIcon.checked);
+      renderQR();
+    });
+
+    chkCustomIcon.addEventListener('change', () => {
+      if (chkCustomIcon.checked) {
+        chkUnistreamIcon.checked = false;
+        unistreamOptions.classList.add('hidden');
+      }
+      customIconOptions.classList.toggle('hidden', !chkCustomIcon.checked);
+      renderQR();
+    });
+
+    customIconInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        customImgDataUrl = ev.target.result;
+        renderQR();
+      };
+      reader.readAsDataURL(file);
+    });
+
+    iconRadius.addEventListener('input', () => {
+      iconRadiusVal.textContent = `${iconRadius.value}%`;
+      renderQR();
+    });
+
+    chkTrackLink.addEventListener('change', () => {
+      trackLinkBox.classList.toggle('hidden', !chkTrackLink.checked);
+      renderQR();
+    });
+
+    document.querySelectorAll('input[name="uniIcon"]').forEach(radio => {
+      radio.addEventListener('change', renderQR);
+    });
+
+    [qrText, qrColor, qrBg, qrSize, chkTransparent].forEach(el => {
       el.addEventListener('input', renderQR);
       el.addEventListener('change', renderQR);
     });
